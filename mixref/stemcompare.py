@@ -17,6 +17,7 @@ LABEL = {"vocals": "vocal", "keys": "keys", "guitars": "guitars", "bass": "bass"
          "cymbals": "cymbals", "percussion": "percussion"}
 PLURAL = {"keys", "guitars", "drums", "other", "toms", "hihat", "cymbals"}
 VERB = {s: ("have" if s in PLURAL else "has") for s in LABEL}
+_NOISY = {"hihat", "cymbals", "percussion"}
 _MAIN = ("vocals", "keys", "guitars", "bass", "drums", "other")
 COMPARE = ("vocals", "keys", "guitars", "bass", "drums", "other", "kick", "snare", "toms", "hihat", "cymbals", "percussion")
 
@@ -128,6 +129,8 @@ def masking(mix_bp: dict, ref_bp: dict) -> list[dict]:
             mask = (series > np.percentile(ref_series, 90) + 2) & act_m
         runs = sorted(_runs(mask, min_len=2, max_gap=2), key=lambda r: -(r[1] - r[0]))[:4]
         times = [{"start": a, "end": b} for a, b in sorted(runs)]
+        if not times and (intruder in _NOISY or owner in _NOISY):
+            continue  # no sustained stretch: likely bleed in a cymbal/hat stem, not a real clash
         when = (" Most noticeable at " + ", ".join(f"{fmt_time(t['start'])}–{fmt_time(t['end'])}" for t in times) + ".") if times else ""
         a, b = LABEL[intruder], LABEL[owner]
         if symmetric and excess[k] < 0:
@@ -205,8 +208,10 @@ def stem_compare(mix_stems: dict, ref_stems: dict, mix_lufs: float, ref_lufs: fl
         dl = lvl_m - lvl_r
         # Drum parts are noisier separations: wider level thresholds, and tone/width/dynamics only for
         # parts loud enough in the kit (within 20 dB of it in both tracks) for the split to be trustworthy.
-        sev = _sev(dl, 3.0, 6.0) if in_kit else _sev(dl, 1.5, 3.0)
-        detail = not in_kit or (lvl_m > -20 and lvl_r > -20)
+        sev = _sev(dl, 6.0, 10.0) if s in _NOISY else _sev(dl, 3.0, 6.0) if in_kit else _sev(dl, 1.5, 3.0)
+        # Hi-hats, cymbals and percussion pick up vocal sibilance and other bleed, so their tone and
+        # width differences are mostly separation noise: only kick, snare and toms get those findings.
+        detail = not in_kit or (s in ("kick", "snare", "toms") and lvl_m > -20 and lvl_r > -20)
         if sev:
             findings.append({
                 "category": "stem_level", "severity": sev, "stem": s,
