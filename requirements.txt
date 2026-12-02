@@ -1,0 +1,9 @@
+numpy
+scipy
+soundfile
+pyloudnorm
+fastapi
+uvicorn
+python-multipart
+audioread
+anthropic

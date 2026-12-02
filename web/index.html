@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mix Reference Analyzer</title>
+<style>
+:root {
+  --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+  --text: #e7e9ee; --muted: #8b93a3; --mix: #ff9f43; --ref: #4fa3ff;
+  --over: #ff5d5d; --under: #4f8bff; --ok: #3ccf8e; --accent: #b388ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 80px; }
+h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+.drops { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: stretch; }
+@media (max-width: 760px) { .drops { grid-template-columns: 1fr; } }
+.drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 16px; cursor: pointer; background: var(--panel2); transition: border-color .15s; }
+.drop:hover, .drop.drag { border-color: var(--accent); }
+.drop b { display: block; margin-bottom: 2px; }
+.drop .fname { color: var(--muted); font-size: 13px; word-break: break-all; }
+.drop.mix b { color: var(--mix); } .drop.ref b { color: var(--ref); }
+button { background: var(--accent); color: #14101c; border: 0; border-radius: 10px; padding: 0 22px; font-weight: 700; font-size: 15px; cursor: pointer; min-height: 48px; }
+button:disabled { opacity: .4; cursor: default; }
+.opts { margin-top: 12px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.opts input { accent-color: var(--accent); }
+.stemgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 900px) { .stemgrid { grid-template-columns: 1fr 1fr; } }
+.stem { background: var(--panel2); border-radius: 10px; padding: 12px; }
+.stem h3 { margin: 0 0 6px; font-size: 14px; text-transform: capitalize; }
+.stem .lvl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.stem .row { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 4px; }
+.stem .row .bar { height: 16px; } .stem .row .bar .t { font-size: 11px; top: 0; }
+.notes { line-height: 1.6; } .notes ol { padding-left: 22px; } .notes li { margin-bottom: 8px; }
+.notes p { margin: 0 0 10px; }
+#status { color: var(--muted); margin-top: 10px; min-height: 20px; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 760px) { .metrics { grid-template-columns: 1fr 1fr; } }
+.metric { background: var(--panel2); border-radius: 10px; padding: 12px; }
+.metric .k { color: var(--muted); font-size: 12px; }
+.metric .v { font-size: 18px; font-variant-numeric: tabular-nums; }
+.metric .v .m { color: var(--mix); } .metric .v .r { color: var(--ref); font-size: 14px; }
+svg { width: 100%; display: block; }
+svg text { fill: var(--muted); font-size: 11px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 8px; }
+.legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.bands { display: grid; grid-template-columns: 140px repeat(3, 1fr); gap: 6px 14px; align-items: center; }
+.bands .h { color: var(--muted); font-size: 12px; }
+.bar { position: relative; height: 22px; background: var(--panel2); border-radius: 6px; }
+.bar .c { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.bar .f { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; }
+.bar .t { position: absolute; right: 6px; top: 1px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.findings { list-style: none; padding: 0; margin: 0; }
+.findings li { padding: 10px 12px; border-left: 3px solid var(--line); background: var(--panel2); border-radius: 0 8px 8px 0; margin-bottom: 8px; }
+.findings li.high { border-color: var(--over); } .findings li.medium { border-color: #ffb648; } .findings li.info { border-color: var(--ref); }
+.findings .cat { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.findings .ts { color: var(--accent); cursor: pointer; font-variant-numeric: tabular-nums; }
+audio { width: 100%; margin-bottom: 10px; }
+.hidden { display: none; }
+.heat-wrap { position: relative; }
+#playhead { position: absolute; top: 0; bottom: 18px; width: 2px; background: #fff; opacity: .8; pointer-events: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mix Reference Analyzer</h1>
+  <p class="sub">Drop your bounced mix and a reference track. Everything is loudness-matched before comparing.</p>
+
+  <section class="panel">
+    <div class="drops">
+      <label class="drop mix" id="dropMix"><b>Your mix</b><span class="fname">WAV, AIFF, FLAC or MP3</span>
+        <input type="file" accept="audio/*" class="hidden" id="fileMix"></label>
+      <label class="drop ref" id="dropRef"><b>Reference</b><span class="fname">e.g. the track you're aiming for</span>
+        <input type="file" accept="audio/*" class="hidden" id="fileRef"></label>
+      <button id="go" disabled>Analyze</button>
+    </div>
+    <div class="opts">Stem separation:
+      <label><input type="radio" name="stems" value="off"> Off (seconds)</label>
+      <label><input type="radio" name="stems" value="fast"> Fast preview (Demucs 6-stem)</label>
+      <label><input type="radio" name="stems" value="best" checked> Best (RoFormer, recommended)</label>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <div id="results" class="hidden">
+    <section class="panel hidden" id="notesPanel">
+      <h2>Mix notes</h2>
+      <div id="notes" class="notes"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Findings</h2>
+      <ul class="findings" id="findings"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Loudness</h2>
+      <div class="metrics" id="metrics"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Tonal balance</h2>
+      <svg id="curve" viewBox="0 0 1000 320"></svg>
+      <div class="legend">
+        <span><i style="background:var(--mix)"></i>Your mix</span>
+        <span><i style="background:var(--ref)"></i>Reference average</span>
+        <span><i style="background:var(--ref);opacity:.25;height:10px"></i>Reference range (10th–90th percentile over time)</span>
+      </div>
+      <svg id="delta" viewBox="0 0 1000 160" style="margin-top:16px"></svg>
+      <div class="legend"><span>Difference, mix minus reference (dB). Above zero means your mix has more.</span></div>
+    </section>
+
+    <section class="panel">
+      <h2>By band</h2>
+      <div class="bands" id="bands"></div>
+    </section>
+
+    <section class="panel hidden" id="stemPanel">
+      <h2>Stems vs reference stems</h2>
+      <div class="stemgrid" id="stemgrid"></div>
+      <div class="legend"><span>Bars show each stem's tone vs the same stem in the reference, after matching its overall level. Faded rows are bands where that stem has little energy.</span></div>
+    </section>
+
+    <section class="panel">
+      <h2>Over time</h2>
+      <audio id="player" controls></audio>
+      <div class="heat-wrap"><svg id="heat"></svg><div id="playhead"></div></div>
+      <div class="legend">
+        <span><i style="background:var(--over)"></i>Above the reference's range</span>
+        <span><i style="background:var(--under)"></i>Below the reference's range</span>
+        <span>Dark gaps are quiet sections (intros, breakdowns) that aren't compared.</span>
+        <span>Click anywhere to jump there.</span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const files = { mix: null, ref: null };
+const NS = "http://www.w3.org/2000/svg";
+
+function wireDrop(dropId, inputId, key) {
+  const drop = $(dropId), input = $(inputId);
+  const set = (f) => { files[key] = f; drop.querySelector(".fname").textContent = f.name; $("go").disabled = !(files.mix && files.ref); };
+  input.addEventListener("change", () => input.files[0] && set(input.files[0]));
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drag"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drag"); if (e.dataTransfer.files[0]) set(e.dataTransfer.files[0]); });
+}
+wireDrop("dropMix", "fileMix", "mix");
+wireDrop("dropRef", "fileRef", "ref");
+
+$("go").addEventListener("click", async () => {
+  $("go").disabled = true;
+  $("status").textContent = "Uploading…";
+  const fd = new FormData();
+  fd.append("mix", files.mix); fd.append("reference", files.ref);
+  fd.append("stems", document.querySelector("input[name=stems]:checked").value);
+  try {
+    const res = await fetch("/api/jobs", { method: "POST", body: fd });
+    const job = await res.json();
+    if (!res.ok) throw new Error(job.detail || res.statusText);
+    const t0 = Date.now();
+    let data;
+    while (true) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const st = await (await fetch("/api/jobs/" + job.id)).json();
+      if (st.status === "error") throw new Error(st.error);
+      if (st.status === "done") { data = st.result; break; }
+      $("status").textContent = `${st.progress} (${Math.round((Date.now() - t0) / 1000)}s)`;
+    }
+    $("status").textContent = `Done in ${data.elapsed_sec}s.`;
+    render(data);
+  } catch (err) {
+    $("status").textContent = "Error: " + err.message;
+  } finally { $("go").disabled = false; }
+});
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+
+function render(d) {
+  $("results").classList.remove("hidden");
+  $("player").src = URL.createObjectURL(files.mix);
+  renderNotes(d.notes);
+  renderFindings(d.comparison.findings);
+  renderMetrics(d.mix, d.reference);
+  renderCurve(d);
+  renderDelta(d.comparison);
+  renderBands(d.comparison.bands);
+  renderHeat(d);
+  renderStems(d.stems);
+}
+
+function renderStems(st) {
+  const panel = $("stemPanel");
+  if (!st) { panel.classList.add("hidden"); return; }
+  panel.classList.remove("hidden");
+  $("stemgrid").innerHTML = Object.entries(st.per_stem).map(([name, s]) => {
+    const dl = s.level_in_mix_db - s.ref_level_in_mix_db;
+    const rows = s.bands.map((b) => `<div class="row" style="opacity:${b.relevant ? 1 : 0.35}"><span>${b.label}</span>${bar(b.delta_db, 8, "var(--over)", "var(--under)")}</div>`).join("");
+    return `<div class="stem"><h3>${name}</h3><div class="lvl">${s.level_relative_to === "drums" ? "Level in kit" : "Level in mix"}: ${s.level_in_mix_db.toFixed(1)} dB (reference ${s.ref_level_in_mix_db.toFixed(1)}, ${dl > 0 ? "+" : ""}${dl.toFixed(1)})</div>${rows}</div>`;
+  }).join("");
+}
+
+// Minimal, safe markdown: escape everything, then allow **bold**, numbered/bulleted lists, paragraphs,
+// and make m:ss timestamps clickable.
+function renderNotes(md) {
+  const panel = $("notesPanel");
+  if (!md) { panel.classList.add("hidden"); return; }
+  panel.classList.remove("hidden");
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/\b(\d{1,2}):(\d{2})\b/g, (m, a, b) => `<span class="ts" data-t="${+a * 60 + +b}">${m}</span>`);
+  let html = "", list = null;
+  for (const line of md.split("\n")) {
+    const num = line.match(/^\s*\d+[.)]\s+(.*)/), bul = line.match(/^\s*[-*]\s+(.*)/);
+    const kind = num ? "ol" : bul ? "ul" : null;
+    if (list && kind !== list) { html += `</${list}>`; list = null; }
+    if (kind) { if (!list) { html += `<${kind}>`; list = kind; } html += `<li>${inline((num || bul)[1])}</li>`; }
+    else if (line.trim()) html += `<p>${inline(line.replace(/^#+\s*/, ""))}</p>`;
+  }
+  if (list) html += `</${list}>`;
+  $("notes").innerHTML = html;
+  $("notes").querySelectorAll(".ts").forEach((e) => (e.onclick = () => seek(+e.dataset.t)));
+}
+
+function seek(sec) { const p = $("player"); p.currentTime = sec; p.play(); }
+
+function renderFindings(list) {
+  const ul = $("findings"); ul.innerHTML = "";
+  if (!list.length) { ul.innerHTML = "<li>Nothing stands out. Your mix sits inside the reference's range everywhere.</li>"; return; }
+  for (const f of list) {
+    const li = document.createElement("li"); li.className = f.severity;
+    const cat = document.createElement("div"); cat.className = "cat"; cat.textContent = f.category.replace("_", " ");
+    const p = document.createElement("div");
+    const times = f.times && f.times.length ? f.times.map((t) => t.start) : (f.start !== undefined ? [f.start] : []);
+    for (const t of times) {
+      const ts = document.createElement("span"); ts.className = "ts"; ts.textContent = "▶ " + fmtT(t) + "  ";
+      ts.onclick = () => seek(t); p.appendChild(ts);
+    }
+    p.appendChild(document.createTextNode(f.text));
+    li.append(cat, p); ul.appendChild(li);
+  }
+}
+
+function renderMetrics(m, r) {
+  const rows = [["Integrated loudness", "lufs", "LUFS"], ["True peak", "true_peak_db", "dBTP"],
+                ["Peak to loudness (PLR)", "plr", "dB"], ["Loudness range (LRA)", "lra", "LU"]];
+  $("metrics").innerHTML = rows.map(([k, key, u]) =>
+    `<div class="metric"><div class="k">${k}</div><div class="v"><span class="m">${m[key].toFixed(1)}</span> <span class="r">/ ${r[key].toFixed(1)} ${u}</span></div></div>`).join("");
+}
+
+// log-frequency x axis helpers
+const X0 = 50, X1 = 990;
+const fx = (f) => X0 + (Math.log10(f) - Math.log10(20)) / (Math.log10(20000) - Math.log10(20)) * (X1 - X0);
+
+function axes(svg, h, yMin, yMax, yStep, unit) {
+  const fy = (v) => 10 + (yMax - v) / (yMax - yMin) * (h - 30);
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+    el("line", { x1: fx(f), x2: fx(f), y1: 10, y2: h - 20, stroke: "var(--line)" }, svg);
+    el("text", { x: fx(f), y: h - 5, "text-anchor": "middle" }, svg).textContent = f >= 1000 ? f / 1000 + "k" : f;
+  }
+  for (let v = Math.ceil(yMin / yStep) * yStep; v <= yMax; v += yStep) {
+    el("line", { x1: X0, x2: X1, y1: fy(v), y2: fy(v), stroke: v === 0 && unit === "Δ" ? "#555" : "var(--line)" }, svg);
+    el("text", { x: X0 - 6, y: fy(v) + 4, "text-anchor": "end" }, svg).textContent = v;
+  }
+  return fy;
+}
+
+function path(freqs, vals, fy) {
+  return freqs.map((f, i) => `${i ? "L" : "M"}${fx(f).toFixed(1)},${fy(vals[i]).toFixed(1)}`).join("");
+}
+
+function renderCurve(d) {
+  const svg = $("curve"); svg.innerHTML = "";
+  const fr = d.comparison.curve_freqs, off = d.comparison.offset_db;
+  const mix = d.mix.curve.map((v) => v - off);  // align overall level so shapes compare
+  const r = d.reference;
+  const all = [...mix, ...r.curve_p10, ...r.curve_p90];
+  const yMax = Math.ceil(Math.max(...all) / 10) * 10, yMin = Math.max(yMax - 70, Math.floor(Math.min(...all) / 10) * 10);
+  const fy = axes(svg, 320, yMin, yMax, 10, "dB");
+  const band = path(fr, r.curve_p90, fy) + fr.slice().reverse().map((f, i) => `L${fx(f)},${fy(r.curve_p10[fr.length - 1 - i])}`).join("") + "Z";
+  el("path", { d: band, fill: "var(--ref)", "fill-opacity": 0.18 }, svg);
+  el("path", { d: path(fr, r.curve, fy), fill: "none", stroke: "var(--ref)", "stroke-width": 2 }, svg);
+  el("path", { d: path(fr, mix, fy), fill: "none", stroke: "var(--mix)", "stroke-width": 2.5 }, svg);
+}
+
+function renderDelta(c) {
+  const svg = $("delta"); svg.innerHTML = "";
+  const lim = Math.max(6, Math.ceil(Math.max(...c.curve_delta.map(Math.abs)) / 3) * 3);
+  const fy = axes(svg, 160, -lim, lim, lim / 2, "Δ");
+  const fr = c.curve_freqs;
+  const zero = fy(0);
+  const area = path(fr, c.curve_delta, fy) + `L${fx(fr[fr.length - 1])},${zero}L${fx(fr[0])},${zero}Z`;
+  el("path", { d: area, fill: "var(--mix)", "fill-opacity": 0.2 }, svg);
+  el("path", { d: path(fr, c.curve_delta, fy), fill: "none", stroke: "var(--mix)", "stroke-width": 2 }, svg);
+}
+
+function bar(v, lim, colorPos, colorNeg) {
+  const w = Math.min(Math.abs(v) / lim, 1) * 50;
+  const left = v >= 0 ? 50 : 50 - w;
+  return `<div class="bar"><div class="c"></div><div class="f" style="left:${left}%;width:${w}%;background:${v >= 0 ? colorPos : colorNeg}"></div><span class="t">${v > 0 ? "+" : ""}${v.toFixed(1)} dB</span></div>`;
+}
+
+function renderBands(rows) {
+  let h = `<div class="h"></div><div class="h">Level vs reference</div><div class="h">Movement (dynamics)</div><div class="h">Stereo width</div>`;
+  for (const b of rows) {
+    h += `<div>${b.label}<div class="h">${b.lo}–${b.hi >= 1000 ? b.hi / 1000 + "k" : b.hi} Hz</div></div>`
+      + bar(b.delta_db, 8, "var(--over)", "var(--under)")
+      + bar(b.dyn_delta_db, 8, "var(--accent)", "var(--accent)")
+      + bar(b.width_delta_db, 8, "var(--ok)", "var(--ok)");
+  }
+  $("bands").innerHTML = h;
+}
+
+function renderHeat(d) {
+  const svg = $("heat"); svg.innerHTML = "";
+  const bands = d.mix.broad, ref = d.reference.broad, off = d.comparison.offset_db;
+  const n = bands[0].timeline.length, rowH = 26, lab = 90, W = 1000, H = bands.length * rowH + 20;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const cw = (W - lab) / n;
+  bands.slice().reverse().forEach((b, ri) => {
+    const i = bands.length - 1 - ri, y = ri * rowH;
+    el("text", { x: lab - 8, y: y + rowH / 2 + 4, "text-anchor": "end" }, svg).textContent = b.label;
+    b.timeline.forEach((v0, t) => {
+      const v = v0 - off, hi = ref[i].p90, lo = ref[i].p10;
+      let fill = "var(--panel2)", op = 1;
+      if (d.mix.active && !d.mix.active[t]) { fill = "var(--bg)"; }  // quiet section: not compared
+      else if (v > hi + 1.5) { fill = "var(--over)"; op = Math.min(1, 0.3 + (v - hi) / 6); }
+      else if (v < lo - 1.5) { fill = "var(--under)"; op = Math.min(1, 0.3 + (lo - v) / 6); }
+      el("rect", { x: lab + t * cw, y: y + 1, width: cw + 0.3, height: rowH - 2, fill, "fill-opacity": op }, svg);
+    });
+  });
+  const step = n > 240 ? 30 : n > 90 ? 15 : 5;
+  for (let t = 0; t < n; t += step) el("text", { x: lab + t * cw, y: H - 4 }, svg).textContent = fmtT(t);
+  svg.onclick = (e) => {
+    const r = svg.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * W;
+    if (x > lab) seek((x - lab) / cw);
+  };
+  const p = $("player"), ph = $("playhead");
+  p.ontimeupdate = () => {
+    const r = svg.getBoundingClientRect();
+    ph.style.left = ((lab + p.currentTime * cw) / W * r.width) + "px";
+  };
+}
+</script>
+</body>
+</html>

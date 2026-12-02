@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+*.wav
+*.flac
+*.m4a
+*.mp3
+*.aif*
