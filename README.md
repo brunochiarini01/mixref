@@ -29,7 +29,7 @@ Open http://localhost:8765.
 ## Stems, masking and notes
 
 Separation comes from the shared [stemsplit](https://github.com/brunochiarini01/stemsplit) package
-(`run_mac.sh` installs it from `../stemsplit` if that folder exists, otherwise from GitHub).
+(`run_mac.sh` installs it from `../stemsplit` on every launch if that folder exists, otherwise from GitHub).
 
 - Modes: **Best** (default: BS-RoFormer SW for vocals, keys, guitars, bass, drums, other, then
   HT-RoFormer splits the drums into kick, snare, toms, hi-hat, cymbals, percussion) and **Fast**

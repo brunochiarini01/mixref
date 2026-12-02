@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup + launch on macOS (Apple Silicon). Stem separation runs on the Mac's GPU (MPS).
 # The separator lives in its own repo (stemsplit). If it is checked out next to this folder it is
-# installed from there (editable), otherwise from GitHub.
+# installed from there (refreshed on each launch), otherwise from GitHub.
 set -euo pipefail
 cd "$(dirname "$0")"
 if ! command -v ffmpeg >/dev/null; then
@@ -14,7 +14,10 @@ if [ ! -d .venv ]; then
 fi
 .venv/bin/pip install -q -r requirements.txt
 if [ -d ../stemsplit ]; then
-  .venv/bin/pip install -q -e ../stemsplit
+  # A regular (not editable) install, refreshed on every launch: macOS can mark .venv hidden, and
+  # Python then skips the hidden .pth file an editable install relies on.
+  .venv/bin/pip install -q ../stemsplit
+  .venv/bin/pip install -q --no-deps --force-reinstall ../stemsplit
 else
   .venv/bin/pip install -q "stemsplit @ git+https://github.com/brunochiarini01/stemsplit.git"
 fi

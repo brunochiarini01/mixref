@@ -203,7 +203,10 @@ def stem_compare(mix_stems: dict, ref_stems: dict, mix_lufs: float, ref_lufs: fl
         }
         name = LABEL[s]
         dl = lvl_m - lvl_r
-        sev = _sev(dl, 1.5, 3.0)
+        # Drum parts are noisier separations: wider level thresholds, and tone/width/dynamics only for
+        # parts loud enough in the kit (within 20 dB of it in both tracks) for the split to be trustworthy.
+        sev = _sev(dl, 3.0, 6.0) if in_kit else _sev(dl, 1.5, 3.0)
+        detail = not in_kit or (lvl_m > -20 and lvl_r > -20)
         if sev:
             findings.append({
                 "category": "stem_level", "severity": sev, "stem": s,
@@ -212,7 +215,7 @@ def stem_compare(mix_stems: dict, ref_stems: dict, mix_lufs: float, ref_lufs: fl
                         + ("reference, relative to the rest of the drum kit." if in_kit else "reference (relative to the whole mix)."),
             })
         for b in bands:
-            if not b["relevant"]:
+            if not b["relevant"] or not detail:
                 continue
             sev = _sev(b["delta_db"], 2.5, 5.0)
             if sev:
@@ -224,7 +227,7 @@ def stem_compare(mix_stems: dict, ref_stems: dict, mix_lufs: float, ref_lufs: fl
                             f"{b['label']} ({lo}–{hi} Hz) than the reference's {name}, relative to its overall tone.",
                 })
         dp = m.plr - r.plr
-        sev = _sev(dp, 2.5, 5.0)
+        sev = _sev(dp, 2.5, 5.0) if detail else None
         if sev:
             findings.append({
                 "category": "stem_dynamics", "severity": sev, "stem": s,
@@ -234,7 +237,7 @@ def stem_compare(mix_stems: dict, ref_stems: dict, mix_lufs: float, ref_lufs: fl
                         f"{'less' if dp > 0 else 'more'} compressed.",
             })
         dw = float(np.average(m.broad_width - r.broad_width, weights=np.maximum(0, r.broad_mean - r.broad_mean.max() + 30) + 1e-3))
-        sev = _sev(dw, 4.0, 8.0)
+        sev = _sev(dw, 4.0, 8.0) if detail else None
         if sev:
             findings.append({
                 "category": "stem_width", "severity": sev, "stem": s,
